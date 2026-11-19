@@ -13,8 +13,10 @@ UV ?= $(shell command -v uv 2>/dev/null \
 
 CLANG_FORMAT ?= clang-format
 CLANG_TIDY ?= clang-tidy
+RUFF ?= uvx ruff
 
 SOURCES := $(shell find src -type f \( -name '*.cpp' -o -name '*.c' -o -name '*.hpp' -o -name '*.h' \))
+PYTHON_SOURCES := $(shell find test -type f -name '*.py')
 TIDY_CHECKS := -*,bugprone-*,clang-analyzer-*,performance-*,readability-*,modernize-use-nullptr,modernize-use-override,modernize-use-using,cppcoreguidelines-init-variables,cppcoreguidelines-pro-type-member-init
 
 # Host unit tests: the Phase 2 and 3 code (no Arduino) built with your
@@ -28,7 +30,7 @@ TEST_SOURCES := test/test.cpp $(IMPL_DIR)/security.cpp src/commands.cpp \
 	src/crypto.cpp src/ed25519.cpp src/hex.cpp
 TEST_BIN := build/test
 
-.PHONY: build clean compiledb format keys tidy tidy-fix test
+.PHONY: build clean compiledb format keys tidy tidy-fix test attack
 
 build:
 	$(PIO) run -e $(ENV)
@@ -47,19 +49,26 @@ test:
 # public key to src/public_key.hpp for the board. uv installs the Python
 # packages keygen.py needs on its own.
 keys:
-	"$(UV)" run test/keygen.py
+	"$(UV)" run test/keygen.py --passcode ILOVEECTF
 
 compiledb:
 	$(PIO) run -e $(ENV) -t compiledb
 
 format:
 	$(CLANG_FORMAT) -i $(SOURCES)
+	$(RUFF) format $(PYTHON_SOURCES)
+
+lint:
+	$(RUFF) check $(PYTHON_SOURCES)
 
 tidy: compiledb
 	$(CLANG_TIDY) -p . \
 		--checks='$(TIDY_CHECKS)' \
 		--header-filter='.*src/.*' \
 		$(SOURCES)
+
+attack:
+	"$(UV)" run test/time_attack.py
 
 tidy-fix: compiledb
 	$(CLANG_TIDY) -p . \
